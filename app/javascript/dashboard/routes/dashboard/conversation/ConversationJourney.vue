@@ -25,10 +25,10 @@ const isOpen = computed(() => props.conversation.status === 'open');
 
 const timestamps = computed(() => {
   const {
-    started_at: startedAt,
-    opened_at: openedAt,
-    human_first_reply_at: humanFirstReplyAt,
-    closed_at: closedAt,
+    journey_started_at: startedAt,
+    journey_opened_at: openedAt,
+    journey_first_human_reply_at: humanFirstReplyAt,
+    journey_closed_at: closedAt,
   } = props.conversation;
 
   return [
@@ -75,10 +75,10 @@ const durationItem = (key, title, start, end) => {
 const durations = computed(() => {
   const {
     created_at: createdAt,
-    started_at: startedAt,
-    opened_at: openedAt,
-    human_first_reply_at: humanFirstReplyAt,
-    closed_at: closedAt,
+    journey_started_at: startedAt,
+    journey_opened_at: openedAt,
+    journey_first_human_reply_at: humanFirstReplyAt,
+    journey_closed_at: closedAt,
   } = props.conversation;
   if (!startedAt) return [];
 

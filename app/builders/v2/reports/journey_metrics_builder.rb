@@ -3,8 +3,10 @@
 #   no dia   - finalizados e médias (TME, 1ª resposta, TMA, tempo no bot) dos marcos ocorridos desde `since`
 # Usa os marcos gravados em conversations por ConversationJourneyHandler. Durações em segundos.
 class V2::Reports::JourneyMetricsBuilder
-  COLUMNS = %i[team_id assignee_id status created_at started_at opened_at human_first_reply_at closed_at].freeze
-  # Conversa que nasce direto na fila humana tem started_at igual a created_at: não passou pelo bot.
+  COLUMNS = %i[
+    team_id assignee_id status created_at journey_started_at journey_opened_at journey_first_human_reply_at journey_closed_at
+  ].freeze
+  # Conversa que nasce direto na fila humana tem journey_started_at igual a created_at: não passou pelo bot.
   MIN_BOT_SECONDS = 1
 
   pattr_initialize [:account!, :since!, :team_id]
@@ -47,32 +49,32 @@ class V2::Reports::JourneyMetricsBuilder
 
     {
       waiting: waiting.size,
-      longest_wait: waiting.map { |row| (now - row[:started_at]).round }.max,
+      longest_wait: waiting.map { |row| (now - row[:journey_started_at]).round }.max,
       in_service: in_service.size,
-      awaiting_first_reply: in_service.count { |row| row[:human_first_reply_at].nil? }
+      awaiting_first_reply: in_service.count { |row| row[:journey_first_human_reply_at].nil? }
     }
   end
 
   def day_metrics(group_rows)
     {
-      resolved: group_rows.count { |row| in_period?(row[:closed_at]) },
-      average_wait: average_duration(group_rows, :started_at, :opened_at),
-      average_first_reply: average_duration(group_rows, :opened_at, :human_first_reply_at),
-      average_handling: average_duration(group_rows, :opened_at, :closed_at),
-      average_bot_time: average_duration(group_rows.select { |row| bot_handled?(row) }, :created_at, :started_at)
+      resolved: group_rows.count { |row| in_period?(row[:journey_closed_at]) },
+      average_wait: average_duration(group_rows, :journey_started_at, :journey_opened_at),
+      average_first_reply: average_duration(group_rows, :journey_opened_at, :journey_first_human_reply_at),
+      average_handling: average_duration(group_rows, :journey_opened_at, :journey_closed_at),
+      average_bot_time: average_duration(group_rows.select { |row| bot_handled?(row) }, :created_at, :journey_started_at)
     }
   end
 
   def waiting?(row)
-    row[:status] == 'open' && row[:started_at].present? && row[:opened_at].nil?
+    row[:status] == 'open' && row[:journey_started_at].present? && row[:journey_opened_at].nil?
   end
 
   def in_service?(row)
-    row[:status] == 'open' && row[:opened_at].present?
+    row[:status] == 'open' && row[:journey_opened_at].present?
   end
 
   def bot_handled?(row)
-    row[:started_at].present? && row[:started_at] - row[:created_at] >= MIN_BOT_SECONDS
+    row[:journey_started_at].present? && row[:journey_started_at] - row[:created_at] >= MIN_BOT_SECONDS
   end
 
   def in_period?(time)

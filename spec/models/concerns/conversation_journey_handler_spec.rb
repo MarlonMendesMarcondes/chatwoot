@@ -9,15 +9,15 @@ RSpec.describe ConversationJourneyHandler do
     it 'enters the human queue on creation' do
       conversation = create(:conversation, account: account, inbox: inbox)
 
-      expect(conversation.started_at).to be_within(1.second).of(conversation.created_at)
-      expect(conversation.opened_at).to be_nil
-      expect(conversation.closed_at).to be_nil
+      expect(conversation.journey_started_at).to be_within(1.second).of(conversation.created_at)
+      expect(conversation.journey_opened_at).to be_nil
+      expect(conversation.journey_closed_at).to be_nil
     end
 
     it 'marks the assignment at the same time when created with an assignee' do
       conversation = create(:conversation, account: account, inbox: inbox, assignee: agent)
 
-      expect(conversation.opened_at).to eq(conversation.started_at)
+      expect(conversation.journey_opened_at).to eq(conversation.journey_started_at)
     end
 
     it 'marks the assignment when an agent is assigned later' do
@@ -25,19 +25,19 @@ RSpec.describe ConversationJourneyHandler do
 
       travel_to(5.minutes.from_now) do
         conversation.update!(assignee: agent)
-        expect(conversation.reload.opened_at).to be_within(1.second).of(Time.current)
+        expect(conversation.reload.journey_opened_at).to be_within(1.second).of(Time.current)
       end
     end
 
     it 'keeps the first assignment when the conversation is reassigned' do
       conversation = create(:conversation, account: account, inbox: inbox, assignee: agent)
-      opened_at = conversation.opened_at
+      journey_opened_at = conversation.journey_opened_at
 
       travel_to(5.minutes.from_now) do
         conversation.update!(assignee: create(:user, account: account, role: :agent))
       end
 
-      expect(conversation.reload.opened_at).to be_within(1.second).of(opened_at)
+      expect(conversation.reload.journey_opened_at).to be_within(1.second).of(journey_opened_at)
     end
   end
 
@@ -51,15 +51,15 @@ RSpec.describe ConversationJourneyHandler do
 
     it 'has no journey while pending with the bot' do
       expect(conversation.status).to eq('pending')
-      expect(conversation.started_at).to be_nil
+      expect(conversation.journey_started_at).to be_nil
     end
 
     it 'enters the queue on bot handoff without assignment' do
       travel_to(10.minutes.from_now) do
         conversation.bot_handoff!
-        expect(conversation.reload.started_at).to be_within(1.second).of(Time.current)
+        expect(conversation.reload.journey_started_at).to be_within(1.second).of(Time.current)
       end
-      expect(conversation.opened_at).to be_nil
+      expect(conversation.journey_opened_at).to be_nil
     end
 
     it 'uses the handoff time as assignment when an agent was already assigned' do
@@ -68,30 +68,30 @@ RSpec.describe ConversationJourneyHandler do
 
       conversation.bot_handoff!
 
-      expect(conversation.reload.opened_at).to eq(conversation.started_at)
+      expect(conversation.reload.journey_opened_at).to eq(conversation.journey_started_at)
     end
 
     it 'ignores assignment to the AI assistant' do
       conversation.bot_handoff!
       conversation.update!(ai_assignee: create(:agent_bot, account: account))
 
-      expect(conversation.reload.opened_at).to be_nil
+      expect(conversation.reload.journey_opened_at).to be_nil
     end
   end
 
   describe 'resolution and reopening' do
     let(:conversation) { create(:conversation, account: account, inbox: inbox, assignee: agent) }
 
-    it 'sets closed_at on resolve and keeps it on later updates' do
+    it 'sets journey_closed_at on resolve and keeps it on later updates' do
       conversation.resolved!
-      closed_at = conversation.reload.closed_at
+      journey_closed_at = conversation.reload.journey_closed_at
 
       travel_to(1.hour.from_now) do
         conversation.update!(label_list: ['lead'], custom_attributes: { 'curso' => 'Direito' })
       end
 
-      expect(closed_at).to be_present
-      expect(conversation.reload.closed_at).to be_within(1.second).of(closed_at)
+      expect(journey_closed_at).to be_present
+      expect(conversation.reload.journey_closed_at).to be_within(1.second).of(journey_closed_at)
     end
 
     it 'starts a new cycle when a resolved conversation is reopened' do
@@ -101,27 +101,27 @@ RSpec.describe ConversationJourneyHandler do
         conversation.open!
         conversation.reload
 
-        expect(conversation.closed_at).to be_nil
-        expect(conversation.human_first_reply_at).to be_nil
-        expect(conversation.started_at).to be_within(1.second).of(Time.current)
-        expect(conversation.opened_at).to eq(conversation.started_at)
+        expect(conversation.journey_closed_at).to be_nil
+        expect(conversation.journey_first_human_reply_at).to be_nil
+        expect(conversation.journey_started_at).to be_within(1.second).of(Time.current)
+        expect(conversation.journey_opened_at).to eq(conversation.journey_started_at)
       end
     end
 
     it 'keeps the cycle when a snoozed conversation is reopened' do
-      started_at = conversation.started_at
+      journey_started_at = conversation.journey_started_at
       conversation.snoozed!
 
       travel_to(1.hour.from_now) { conversation.open! }
 
-      expect(conversation.reload.started_at).to be_within(1.second).of(started_at)
+      expect(conversation.reload.journey_started_at).to be_within(1.second).of(journey_started_at)
     end
 
     it 'resets the journey when the conversation goes back to the bot' do
       conversation.pending!
 
-      expect(conversation.reload.started_at).to be_nil
-      expect(conversation.opened_at).to be_nil
+      expect(conversation.reload.journey_started_at).to be_nil
+      expect(conversation.journey_opened_at).to be_nil
     end
   end
 
@@ -131,7 +131,7 @@ RSpec.describe ConversationJourneyHandler do
     it 'records the first public human reply after entering the queue' do
       message = create(:message, account: account, inbox: inbox, conversation: conversation, message_type: :outgoing, sender: agent)
 
-      expect(conversation.reload.human_first_reply_at).to be_within(1.second).of(message.created_at)
+      expect(conversation.reload.journey_first_human_reply_at).to be_within(1.second).of(message.created_at)
     end
 
     it 'does not overwrite with later replies' do
@@ -140,7 +140,7 @@ RSpec.describe ConversationJourneyHandler do
         create(:message, account: account, inbox: inbox, conversation: conversation, message_type: :outgoing, sender: agent)
       end
 
-      expect(conversation.reload.human_first_reply_at).to be_within(1.second).of(first.created_at)
+      expect(conversation.reload.journey_first_human_reply_at).to be_within(1.second).of(first.created_at)
     end
 
     it 'ignores private notes, bot messages and incoming messages' do
@@ -148,7 +148,7 @@ RSpec.describe ConversationJourneyHandler do
       create(:message, :bot_message, account: account, inbox: inbox, conversation: conversation)
       create(:message, account: account, inbox: inbox, conversation: conversation, message_type: :incoming)
 
-      expect(conversation.reload.human_first_reply_at).to be_nil
+      expect(conversation.reload.journey_first_human_reply_at).to be_nil
     end
 
     it 'does not record a reply sent while the conversation is with the bot' do
@@ -157,7 +157,7 @@ RSpec.describe ConversationJourneyHandler do
 
       create(:message, account: account, inbox: inbox, conversation: bot_conversation, message_type: :outgoing, sender: agent)
 
-      expect(bot_conversation.reload.human_first_reply_at).to be_nil
+      expect(bot_conversation.reload.journey_first_human_reply_at).to be_nil
     end
 
     it 'does not dispatch an extra conversation updated event' do
@@ -167,7 +167,7 @@ RSpec.describe ConversationJourneyHandler do
       create(:message, account: account, inbox: inbox, conversation: conversation, message_type: :outgoing, sender: agent)
 
       expect(Rails.configuration.dispatcher).not_to have_received(:dispatch)
-        .with(Conversation::CONVERSATION_UPDATED, anything, hash_including(changed_attributes: hash_including('human_first_reply_at')))
+        .with(Conversation::CONVERSATION_UPDATED, anything, hash_including(changed_attributes: hash_including('journey_first_human_reply_at')))
     end
   end
 end

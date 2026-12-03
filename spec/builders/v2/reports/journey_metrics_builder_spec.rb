@@ -17,20 +17,29 @@ RSpec.describe V2::Reports::JourneyMetricsBuilder do
   before do
     # Na fila há 30 min, depois de 5 min com o bot
     create(:conversation, account: account, team: team)
-      .update_columns(created_at: now - 35.minutes, started_at: now - 30.minutes, opened_at: nil)
+      .update_columns(created_at: now - 35.minutes, journey_started_at: now - 30.minutes, journey_opened_at: nil)
     # Na fila há 10 min, nasceu direto na fila (sem bot), de outro time
     create(:conversation, account: account, team: other_team)
-      .update_columns(created_at: now - 10.minutes, started_at: now - 10.minutes, opened_at: nil)
+      .update_columns(created_at: now - 10.minutes, journey_started_at: now - 10.minutes, journey_opened_at: nil)
     # Em atendimento: 4 min de fila, ainda sem resposta do agente
     create(:conversation, account: account, team: team)
-      .update_columns(assignee_id: agent.id, created_at: now - 20.minutes, started_at: now - 20.minutes, opened_at: now - 16.minutes)
+      .update_columns(
+        assignee_id: agent.id, created_at: now - 20.minutes, journey_started_at: now - 20.minutes,
+        journey_opened_at: now - 16.minutes
+      )
     # Resolvida hoje: 2 min de fila, 1 min até a 1ª resposta, 20 min de atendimento
     create(:conversation, account: account, team: team, status: :resolved)
-      .update_columns(assignee_id: agent.id, created_at: now - 60.minutes, started_at: now - 60.minutes, opened_at: now - 58.minutes,
-                      human_first_reply_at: now - 57.minutes, closed_at: now - 38.minutes)
+      .update_columns(
+        assignee_id: agent.id, created_at: now - 60.minutes, journey_started_at: now - 60.minutes,
+        journey_opened_at: now - 58.minutes, journey_first_human_reply_at: now - 57.minutes,
+        journey_closed_at: now - 38.minutes
+      )
     # Resolvida ontem: fora dos indicadores de hoje
     create(:conversation, account: account, team: team, status: :resolved)
-      .update_columns(assignee_id: agent.id, created_at: now - 2.days, started_at: now - 2.days, opened_at: now - 2.days, closed_at: now - 1.day)
+      .update_columns(
+        assignee_id: agent.id, created_at: now - 2.days, journey_started_at: now - 2.days,
+        journey_opened_at: now - 2.days, journey_closed_at: now - 1.day
+      )
   end
   # rubocop:enable Rails/SkipsModelValidations
 
@@ -50,7 +59,11 @@ RSpec.describe V2::Reports::JourneyMetricsBuilder do
     end
 
     it 'returns no averages when nothing finished today' do
-      Conversation.where(account: account).update_all(opened_at: nil, human_first_reply_at: nil, closed_at: nil, status: :open) # rubocop:disable Rails/SkipsModelValidations
+      # rubocop:disable Rails/SkipsModelValidations
+      Conversation.where(account: account).update_all(
+        journey_opened_at: nil, journey_first_human_reply_at: nil, journey_closed_at: nil, status: :open
+      )
+      # rubocop:enable Rails/SkipsModelValidations
 
       expect(builder.summary).to include(average_wait: nil, average_first_reply: nil, average_handling: nil, resolved: 0)
     end
