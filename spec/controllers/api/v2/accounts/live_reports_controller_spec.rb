@@ -185,6 +185,12 @@ RSpec.describe 'Api::V2::Accounts::LiveReports', type: :request do
       expect(response).to have_http_status(:unprocessable_entity)
     end
 
+    it 'returns unprocessable entity for a since outside the lookback window' do
+      get path, params: { since: 2.years.ago.to_i }, headers: admin.create_new_auth_token, as: :json
+
+      expect(response).to have_http_status(:unprocessable_entity)
+    end
+
     it 'returns summary, team and agent metrics' do
       team_agent = create(:user, account: account, role: :agent)
       create(:team_member, team: team, user: team_agent)

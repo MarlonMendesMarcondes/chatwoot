@@ -29,6 +29,10 @@ const props = defineProps({
     type: String,
     default: '',
   },
+  isLoading: {
+    type: Boolean,
+    default: false,
+  },
 });
 
 const { t } = useI18n();
@@ -98,7 +102,9 @@ const table = useVueTable({
 
 <template>
   <div class="flex flex-col flex-1">
-    <Table v-if="rows.length" :table="table" />
-    <EmptyState v-else :title="emptyMessage" />
+    <template v-if="!isLoading">
+      <Table v-if="rows.length" :table="table" />
+      <EmptyState v-else :title="emptyMessage" />
+    </template>
   </div>
 </template>

@@ -49,6 +49,8 @@ const fetchData = async () => {
       teamId: selectedTeam.value || undefined,
     });
     metrics.value = data;
+  } catch {
+    // Keep the last successful values; the live refresh retries on the next interval.
   } finally {
     isLoading.value = false;
   }
@@ -150,7 +152,10 @@ const teamRows = computed(() =>
         teams.value.find(team => team.id === teamMetrics.team_id)?.name ||
         `#${teamMetrics.team_id}`,
     }))
-    .sort((a, b) => b.waiting - a.waiting || b.in_service - a.in_service)
+    .sort(
+      (a, b) =>
+        (b.waiting || 0) - (a.waiting || 0) || b.in_service - a.in_service
+    )
 );
 
 const agentRows = computed(() =>
@@ -227,6 +232,7 @@ onMounted(() => {
         :name-header="t('OVERVIEW_REPORTS.JOURNEY.TEAM')"
         :metric-keys="TEAM_METRIC_KEYS"
         :empty-message="t('OVERVIEW_REPORTS.JOURNEY.NO_DATA')"
+        :is-loading="isLoading"
       />
     </MetricCard>
     <MetricCard :header="t('OVERVIEW_REPORTS.JOURNEY.AGENTS_HEADER')">
@@ -235,6 +241,7 @@ onMounted(() => {
         :name-header="t('OVERVIEW_REPORTS.JOURNEY.AGENT')"
         :metric-keys="AGENT_METRIC_KEYS"
         :empty-message="t('OVERVIEW_REPORTS.JOURNEY.NO_DATA')"
+        :is-loading="isLoading"
       />
     </MetricCard>
   </div>

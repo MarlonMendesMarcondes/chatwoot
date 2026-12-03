@@ -1,4 +1,4 @@
-class AddJourneyTimestampsToConversations < ActiveRecord::Migration[7.2]
+class AddJourneyTimestampsToConversations < ActiveRecord::Migration[8.0]
   def change
     add_column :conversations, :journey_started_at, :datetime
     add_column :conversations, :journey_opened_at, :datetime

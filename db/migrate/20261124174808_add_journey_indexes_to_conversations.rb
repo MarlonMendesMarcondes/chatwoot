@@ -1,4 +1,4 @@
-class AddJourneyIndexesToConversations < ActiveRecord::Migration[7.2]
+class AddJourneyIndexesToConversations < ActiveRecord::Migration[8.0]
   disable_ddl_transaction!
 
   def change
