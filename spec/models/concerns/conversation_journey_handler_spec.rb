@@ -170,6 +170,8 @@ RSpec.describe ConversationJourneyHandler do
     it 'starts the journey when a snoozed conversation without one is reopened' do
       create(:agent_bot_inbox, inbox: inbox)
       bot_conversation = create(:conversation, account: account, inbox: inbox)
+      bot_started_at = bot_conversation.journey_bot_started_at
+      expect(bot_started_at).to be_present
       bot_conversation.snoozed!
 
       travel_to(1.hour.from_now) do
@@ -178,7 +180,7 @@ RSpec.describe ConversationJourneyHandler do
 
         expect(bot_conversation.journey_started_at).to be_within(1.second).of(Time.current)
         expect(bot_conversation.journey_opened_at).to be_nil
-        expect(bot_conversation.journey_bot_started_at).to be_nil
+        expect(bot_conversation.journey_bot_started_at).to be_within(1.second).of(bot_started_at)
       end
     end
 
@@ -212,6 +214,14 @@ RSpec.describe ConversationJourneyHandler do
       end
 
       expect(conversation.reload.journey_first_human_reply_at).to be_within(1.second).of(first.created_at)
+    end
+
+    it 'ignores a reply sent after the conversation is resolved' do
+      conversation.resolved!
+
+      create(:message, account: account, inbox: inbox, conversation: conversation, message_type: :outgoing, sender: agent)
+
+      expect(conversation.reload.journey_first_human_reply_at).to be_nil
     end
 
     it 'ignores private notes, bot messages and incoming messages' do

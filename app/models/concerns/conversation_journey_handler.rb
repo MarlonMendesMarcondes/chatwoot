@@ -22,7 +22,7 @@ module ConversationJourneyHandler
   end
 
   def record_human_first_reply(message)
-    return if journey_first_human_reply_at.present?
+    return if journey_first_human_reply_at.present? || resolved?
     return if journey_started_at.blank? && !open?
 
     # Uma conversa criada por campanha ou antes da implantação pode não ter jornada ainda. A primeira resposta humana
@@ -86,8 +86,8 @@ module ConversationJourneyHandler
   def start_snoozed_journey(now)
     return if journey_started_at.present?
 
+    # Mantém journey_bot_started_at: se a conversa veio do bot antes de ser adiada, o tempo no bot do ciclo continua.
     start_journey_cycle(now)
-    self.journey_bot_started_at = nil
   end
 
   def start_journey_cycle(now)
