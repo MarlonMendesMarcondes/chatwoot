@@ -742,6 +742,7 @@ RSpec.describe Conversation do
         journey_opened_at: nil,
         journey_first_human_reply_at: nil,
         journey_closed_at: nil,
+        journey_bot_started_at: nil,
         waiting_since: conversation.waiting_since.to_i,
         priority: nil,
         unread_count: 0

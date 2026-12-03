@@ -77,7 +77,8 @@ class Conversations::EventDataPresenter < SimpleDelegator
       journey_started_at: journey_started_at&.to_i,
       journey_opened_at: journey_opened_at&.to_i,
       journey_first_human_reply_at: journey_first_human_reply_at&.to_i,
-      journey_closed_at: journey_closed_at&.to_i
+      journey_closed_at: journey_closed_at&.to_i,
+      journey_bot_started_at: journey_bot_started_at&.to_i
     }
   end
 end

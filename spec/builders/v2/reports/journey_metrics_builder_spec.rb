@@ -17,7 +17,10 @@ RSpec.describe V2::Reports::JourneyMetricsBuilder do
   before do
     # Na fila há 30 min, depois de 5 min com o bot
     create(:conversation, account: account, team: team)
-      .update_columns(created_at: now - 35.minutes, journey_started_at: now - 30.minutes, journey_opened_at: nil)
+      .update_columns(
+        created_at: now - 35.minutes, journey_started_at: now - 30.minutes, journey_opened_at: nil,
+        journey_bot_started_at: now - 35.minutes
+      )
     # Na fila há 10 min, nasceu direto na fila (sem bot), de outro time
     create(:conversation, account: account, team: other_team)
       .update_columns(created_at: now - 10.minutes, journey_started_at: now - 10.minutes, journey_opened_at: nil)
@@ -87,6 +90,21 @@ RSpec.describe V2::Reports::JourneyMetricsBuilder do
       it 'only counts the conversations of that team' do
         expect(builder.summary).to include(waiting: 1, longest_wait: 10.minutes.to_i, in_service: 0, resolved: 0, average_bot_time: nil)
       end
+    end
+  end
+
+  describe '#summary for a conversation that returned to the bot' do
+    it 'measures bot time from the moment it returned to the bot' do
+      returned_account = create(:account)
+      conversation = create(:conversation, account: returned_account)
+      # rubocop:disable Rails/SkipsModelValidations
+      conversation.update_columns(
+        created_at: now - 2.days, journey_bot_started_at: now - 5.minutes, journey_started_at: now - 2.minutes
+      )
+      # rubocop:enable Rails/SkipsModelValidations
+      returned_builder = described_class.new(account: returned_account, since: now.beginning_of_day, team_id: nil)
+
+      expect(returned_builder.summary).to include(average_bot_time: 3.minutes.to_i)
     end
   end
 

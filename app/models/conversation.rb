@@ -12,6 +12,7 @@
 #  custom_attributes      :jsonb
 #  first_reply_created_at :datetime
 #  identifier             :string
+#  journey_bot_started_at :datetime
 #  journey_closed_at      :datetime
 #  journey_first_human_reply_at :datetime
 #  journey_opened_at      :datetime

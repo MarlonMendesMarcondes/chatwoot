@@ -1064,6 +1064,7 @@ ActiveRecord::Schema[7.1].define(version: 2026_11_24_174808) do
     t.datetime "journey_opened_at"
     t.datetime "journey_first_human_reply_at"
     t.datetime "journey_closed_at"
+    t.datetime "journey_bot_started_at"
     t.index ["account_id", "display_id"], name: "index_conversations_on_account_id_and_display_id", unique: true
     t.index ["account_id", "id"], name: "index_conversations_on_id_and_account_id"
     t.index ["account_id", "inbox_id", "status", "assignee_id"], name: "conv_acid_inbid_stat_asgnid_idx"

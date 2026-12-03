@@ -8,9 +8,8 @@
 class V2::Reports::JourneyMetricsBuilder
   COLUMNS = %i[
     team_id assignee_id status created_at journey_started_at journey_opened_at journey_first_human_reply_at journey_closed_at
+    journey_bot_started_at
   ].freeze
-  # Conversa que nasce direto na fila humana tem journey_started_at igual a created_at: não passou pelo bot.
-  MIN_BOT_SECONDS = 1
 
   pattr_initialize [:account!, :since!, :team_id]
 
@@ -64,9 +63,7 @@ class V2::Reports::JourneyMetricsBuilder
       average_wait: average_duration(group_rows) { |row| [row[:journey_started_at], service_started_at(row)] },
       average_first_reply: average_duration(group_rows) { |row| [row[:journey_started_at], row[:journey_first_human_reply_at]] },
       average_handling: average_duration(group_rows) { |row| [service_started_at(row), row[:journey_closed_at]] },
-      average_bot_time: average_duration(group_rows.select { |row| bot_handled?(row) }) do |row|
-        [row[:created_at], row[:journey_started_at]]
-      end
+      average_bot_time: average_duration(group_rows) { |row| [row[:journey_bot_started_at], row[:journey_started_at]] }
     }
   end
 
@@ -80,10 +77,6 @@ class V2::Reports::JourneyMetricsBuilder
 
   def service_started_at(row)
     [row[:journey_opened_at], row[:journey_first_human_reply_at]].compact.min
-  end
-
-  def bot_handled?(row)
-    row[:journey_started_at].present? && row[:journey_started_at] - row[:created_at] >= MIN_BOT_SECONDS
   end
 
   def in_period?(time)

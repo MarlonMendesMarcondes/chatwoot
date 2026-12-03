@@ -79,7 +79,7 @@ const firstTimestamp = (...values) => {
 
 const durations = computed(() => {
   const {
-    created_at: createdAt,
+    journey_bot_started_at: botStartedAt,
     journey_started_at: startedAt,
     journey_opened_at: openedAt,
     journey_first_human_reply_at: humanFirstReplyAt,
@@ -94,7 +94,7 @@ const durations = computed(() => {
     durationItem(
       'bot',
       t('CONVERSATION_SIDEBAR.JOURNEY.BOT_TIME'),
-      createdAt,
+      botStartedAt,
       startedAt
     ),
     durationItem(

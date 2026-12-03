@@ -12,6 +12,7 @@ RSpec.describe ConversationJourneyHandler do
       expect(conversation.journey_started_at).to be_within(1.second).of(conversation.created_at)
       expect(conversation.journey_opened_at).to be_nil
       expect(conversation.journey_closed_at).to be_nil
+      expect(conversation.journey_bot_started_at).to be_nil
     end
 
     it 'marks the assignment at the same time when created with an assignee' do
@@ -52,14 +53,18 @@ RSpec.describe ConversationJourneyHandler do
     it 'has no journey while pending with the bot' do
       expect(conversation.status).to eq('pending')
       expect(conversation.journey_started_at).to be_nil
+      expect(conversation.journey_bot_started_at).to be_within(1.second).of(conversation.created_at)
     end
 
     it 'enters the queue on bot handoff without assignment' do
+      bot_started_at = conversation.journey_bot_started_at
+
       travel_to(10.minutes.from_now) do
         conversation.bot_handoff!
         expect(conversation.reload.journey_started_at).to be_within(1.second).of(Time.current)
       end
       expect(conversation.journey_opened_at).to be_nil
+      expect(conversation.journey_bot_started_at).to be_within(1.second).of(bot_started_at)
     end
 
     it 'uses the handoff time as assignment when an agent was already assigned' do
@@ -105,6 +110,7 @@ RSpec.describe ConversationJourneyHandler do
         expect(conversation.journey_first_human_reply_at).to be_nil
         expect(conversation.journey_started_at).to be_within(1.second).of(Time.current)
         expect(conversation.journey_opened_at).to eq(conversation.journey_started_at)
+        expect(conversation.journey_bot_started_at).to be_nil
       end
     end
 
@@ -117,11 +123,17 @@ RSpec.describe ConversationJourneyHandler do
       expect(conversation.reload.journey_started_at).to be_within(1.second).of(journey_started_at)
     end
 
-    it 'resets the journey when the conversation goes back to the bot' do
-      conversation.pending!
+    it 'resets the human journey and starts a new bot time when the conversation goes back to the bot' do
+      conversation.resolved!
 
-      expect(conversation.reload.journey_started_at).to be_nil
-      expect(conversation.journey_opened_at).to be_nil
+      travel_to(1.hour.from_now) do
+        conversation.pending!
+        conversation.reload
+
+        expect(conversation.journey_started_at).to be_nil
+        expect(conversation.journey_opened_at).to be_nil
+        expect(conversation.journey_bot_started_at).to be_within(1.second).of(Time.current)
+      end
     end
   end
 

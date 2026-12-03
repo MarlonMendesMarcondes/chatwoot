@@ -3,7 +3,8 @@
 #   journey_opened_at            - primeira atribuição a um agente humano no ciclo (igual a journey_started_at se já havia agente)
 #   journey_first_human_reply_at - primeira resposta pública de agente humano depois de journey_started_at
 #   journey_closed_at            - conversa marcada como resolvida
-# Voltar para o bot (pending) ou reabrir uma conversa resolvida inicia um novo ciclo e zera os marcos.
+#   journey_bot_started_at       - entrada no bot do ciclo (criação em inbox com bot ou volta para o bot)
+# Voltar para o bot (pending) ou reabrir uma conversa resolvida inicia um novo ciclo e zera os marcos humanos.
 # Sair de snoozed não é um novo ciclo.
 module ConversationJourneyHandler
   extend ActiveSupport::Concern
@@ -48,12 +49,21 @@ module ConversationJourneyHandler
   def track_journey_status(now)
     case status
     when 'open'
-      start_journey_cycle(now) unless status_was == 'snoozed' && !new_record?
+      open_journey_status(now)
     when 'pending'
       reset_journey
+      self.journey_bot_started_at = now
     when 'resolved'
       self.journey_closed_at = now
     end
+  end
+
+  def open_journey_status(now)
+    return if !new_record? && status_was == 'snoozed'
+
+    start_journey_cycle(now)
+    # Reabertura de uma conversa resolvida ou criação direto na fila: o ciclo não tem bot.
+    self.journey_bot_started_at = nil if new_record? || status_was == 'resolved'
   end
 
   def start_journey_cycle(now)
