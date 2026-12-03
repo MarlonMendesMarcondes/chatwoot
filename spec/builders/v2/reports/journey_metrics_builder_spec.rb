@@ -27,7 +27,13 @@ RSpec.describe V2::Reports::JourneyMetricsBuilder do
         assignee_id: agent.id, created_at: now - 20.minutes, journey_started_at: now - 20.minutes,
         journey_opened_at: now - 16.minutes
       )
-    # Resolvida hoje: 2 min de fila, 1 min até a 1ª resposta, 20 min de atendimento
+    # Respondida sem atribuição: 5 min de fila até a 1ª resposta, segue em atendimento sem agente
+    create(:conversation, account: account, team: team)
+      .update_columns(
+        created_at: now - 25.minutes, journey_started_at: now - 25.minutes,
+        journey_first_human_reply_at: now - 20.minutes
+      )
+    # Resolvida hoje: 2 min de fila, 3 min até a 1ª resposta, 20 min de atendimento
     create(:conversation, account: account, team: team, status: :resolved)
       .update_columns(
         assignee_id: agent.id, created_at: now - 60.minutes, journey_started_at: now - 60.minutes,
@@ -48,14 +54,21 @@ RSpec.describe V2::Reports::JourneyMetricsBuilder do
       expect(builder.summary).to eq(
         waiting: 2,
         longest_wait: 30.minutes.to_i,
-        in_service: 1,
+        in_service: 2,
         awaiting_first_reply: 1,
         resolved: 1,
-        average_wait: 3.minutes.to_i,
-        average_first_reply: 1.minute.to_i,
+        average_wait: 220,
+        average_first_reply: 4.minutes.to_i,
         average_handling: 20.minutes.to_i,
         average_bot_time: 5.minutes.to_i
       )
+    end
+
+    it 'counts a conversation answered without assignment as in service' do
+      replied_without_assignee = account.conversations.find_by(journey_first_human_reply_at: now - 20.minutes)
+
+      expect(replied_without_assignee.journey_opened_at).to be_nil
+      expect(builder.summary).to include(waiting: 2, in_service: 2, awaiting_first_reply: 1, average_first_reply: 4.minutes.to_i)
     end
 
     it 'returns no averages when nothing finished today' do
@@ -81,7 +94,9 @@ RSpec.describe V2::Reports::JourneyMetricsBuilder do
     it 'returns the metrics of each team' do
       metrics = builder.by_team.index_by { |team_metrics| team_metrics[:team_id] }
 
-      expect(metrics[team.id]).to include(waiting: 1, in_service: 1, resolved: 1, average_wait: 3.minutes.to_i)
+      expect(metrics[team.id]).to include(
+        waiting: 1, in_service: 2, resolved: 1, average_wait: 220, average_first_reply: 4.minutes.to_i
+      )
       expect(metrics[other_team.id]).to include(waiting: 1, in_service: 0, resolved: 0)
     end
   end
@@ -89,7 +104,10 @@ RSpec.describe V2::Reports::JourneyMetricsBuilder do
   describe '#by_agent' do
     it 'returns the metrics of each assigned agent' do
       expect(builder.by_agent).to contain_exactly(
-        include(assignee_id: agent.id, in_service: 1, awaiting_first_reply: 1, resolved: 1, average_handling: 20.minutes.to_i)
+        include(
+          assignee_id: agent.id, in_service: 1, awaiting_first_reply: 1, resolved: 1,
+          average_first_reply: 3.minutes.to_i, average_handling: 20.minutes.to_i
+        )
       )
     end
   end

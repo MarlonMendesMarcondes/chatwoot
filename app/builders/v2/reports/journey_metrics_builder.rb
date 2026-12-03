@@ -2,6 +2,9 @@
 #   agora    - em espera na fila, maior espera, em atendimento, aguardando 1ª resposta
 #   no dia   - finalizados e médias (TME, 1ª resposta, TMA, tempo no bot) dos marcos ocorridos desde `since`
 # Usa os marcos gravados em conversations por ConversationJourneyHandler. Durações em segundos.
+#
+# O atendimento começa na atribuição a um agente ou na primeira resposta humana, o que vier primeiro. Assim uma conversa
+# respondida por um supervisor sem atribuição sai da fila e entra em atendimento.
 class V2::Reports::JourneyMetricsBuilder
   COLUMNS = %i[
     team_id assignee_id status created_at journey_started_at journey_opened_at journey_first_human_reply_at journey_closed_at
@@ -58,19 +61,25 @@ class V2::Reports::JourneyMetricsBuilder
   def day_metrics(group_rows)
     {
       resolved: group_rows.count { |row| in_period?(row[:journey_closed_at]) },
-      average_wait: average_duration(group_rows, :journey_started_at, :journey_opened_at),
-      average_first_reply: average_duration(group_rows, :journey_opened_at, :journey_first_human_reply_at),
-      average_handling: average_duration(group_rows, :journey_opened_at, :journey_closed_at),
-      average_bot_time: average_duration(group_rows.select { |row| bot_handled?(row) }, :created_at, :journey_started_at)
+      average_wait: average_duration(group_rows) { |row| [row[:journey_started_at], service_started_at(row)] },
+      average_first_reply: average_duration(group_rows) { |row| [row[:journey_started_at], row[:journey_first_human_reply_at]] },
+      average_handling: average_duration(group_rows) { |row| [service_started_at(row), row[:journey_closed_at]] },
+      average_bot_time: average_duration(group_rows.select { |row| bot_handled?(row) }) do |row|
+        [row[:created_at], row[:journey_started_at]]
+      end
     }
   end
 
   def waiting?(row)
-    row[:status] == 'open' && row[:journey_started_at].present? && row[:journey_opened_at].nil?
+    row[:status] == 'open' && row[:journey_started_at].present? && service_started_at(row).nil?
   end
 
   def in_service?(row)
-    row[:status] == 'open' && row[:journey_opened_at].present?
+    row[:status] == 'open' && service_started_at(row).present?
+  end
+
+  def service_started_at(row)
+    [row[:journey_opened_at], row[:journey_first_human_reply_at]].compact.min
   end
 
   def bot_handled?(row)
@@ -81,10 +90,11 @@ class V2::Reports::JourneyMetricsBuilder
     time.present? && time >= since
   end
 
-  # Média das etapas que terminaram no período.
-  def average_duration(group_rows, from, to)
+  # Média das etapas que terminaram no período. O bloco devolve [início, fim] de cada etapa.
+  def average_duration(group_rows)
     durations = group_rows.filter_map do |row|
-      row[to] - row[from] if row[from].present? && in_period?(row[to])
+      start, finish = yield(row)
+      finish - start if start.present? && in_period?(finish)
     end
     return if durations.empty?
 

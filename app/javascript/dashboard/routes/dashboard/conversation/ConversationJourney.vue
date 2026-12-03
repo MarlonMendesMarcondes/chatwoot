@@ -72,6 +72,11 @@ const durationItem = (key, title, start, end) => {
   };
 };
 
+const firstTimestamp = (...values) => {
+  const present = values.filter(Boolean);
+  return present.length ? Math.min(...present) : null;
+};
+
 const durations = computed(() => {
   const {
     created_at: createdAt,
@@ -81,6 +86,9 @@ const durations = computed(() => {
     journey_closed_at: closedAt,
   } = props.conversation;
   if (!startedAt) return [];
+
+  // Atendimento começa na atribuição ou na primeira resposta humana, o que vier primeiro.
+  const serviceStartedAt = firstTimestamp(openedAt, humanFirstReplyAt);
 
   return [
     durationItem(
@@ -93,18 +101,18 @@ const durations = computed(() => {
       'queue',
       t('CONVERSATION_SIDEBAR.JOURNEY.QUEUE_TIME'),
       startedAt,
-      openedAt
+      serviceStartedAt
     ),
     durationItem(
       'first-reply',
       t('CONVERSATION_SIDEBAR.JOURNEY.FIRST_REPLY_TIME'),
-      openedAt,
+      startedAt,
       humanFirstReplyAt
     ),
     durationItem(
       'handling',
       t('CONVERSATION_SIDEBAR.JOURNEY.HANDLING_TIME'),
-      openedAt,
+      serviceStartedAt,
       closedAt
     ),
   ].filter(Boolean);
