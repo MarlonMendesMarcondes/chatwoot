@@ -40,6 +40,50 @@ RSpec.describe ConversationJourneyHandler do
 
       expect(conversation.reload.journey_opened_at).to be_within(1.second).of(journey_opened_at)
     end
+
+    it 'marks the assignment when a snoozed conversation is assigned' do
+      conversation = create(:conversation, account: account, inbox: inbox)
+      conversation.snoozed!
+
+      travel_to(5.minutes.from_now) do
+        conversation.update!(assignee: agent)
+        expect(conversation.reload.journey_opened_at).to be_within(1.second).of(Time.current)
+      end
+    end
+  end
+
+  describe 'conversation created by a campaign' do
+    let(:campaign) { create(:campaign, account: account, inbox: inbox) }
+
+    it 'does not enter the human queue on creation' do
+      conversation = create(:conversation, account: account, inbox: inbox, campaign: campaign)
+
+      expect(conversation.journey_started_at).to be_nil
+      expect(conversation.journey_opened_at).to be_nil
+      expect(conversation.journey_bot_started_at).to be_nil
+    end
+
+    it 'starts the journey when an agent is assigned' do
+      conversation = create(:conversation, account: account, inbox: inbox, campaign: campaign)
+
+      travel_to(5.minutes.from_now) do
+        conversation.update!(assignee: agent)
+        conversation.reload
+
+        expect(conversation.journey_started_at).to be_within(1.second).of(Time.current)
+        expect(conversation.journey_opened_at).to eq(conversation.journey_started_at)
+      end
+    end
+
+    it 'starts the journey on the first human reply' do
+      conversation = create(:conversation, account: account, inbox: inbox, campaign: campaign)
+      message = create(
+        :message, account: account, inbox: inbox, conversation: conversation, message_type: :outgoing, sender: agent
+      )
+
+      expect(conversation.reload.journey_started_at).to be_within(1.second).of(message.created_at)
+      expect(conversation.journey_first_human_reply_at).to be_within(1.second).of(message.created_at)
+    end
   end
 
   describe 'conversation handled by a bot' do
@@ -121,6 +165,21 @@ RSpec.describe ConversationJourneyHandler do
       travel_to(1.hour.from_now) { conversation.open! }
 
       expect(conversation.reload.journey_started_at).to be_within(1.second).of(journey_started_at)
+    end
+
+    it 'starts the journey when a snoozed conversation without one is reopened' do
+      create(:agent_bot_inbox, inbox: inbox)
+      bot_conversation = create(:conversation, account: account, inbox: inbox)
+      bot_conversation.snoozed!
+
+      travel_to(1.hour.from_now) do
+        bot_conversation.open!
+        bot_conversation.reload
+
+        expect(bot_conversation.journey_started_at).to be_within(1.second).of(Time.current)
+        expect(bot_conversation.journey_opened_at).to be_nil
+        expect(bot_conversation.journey_bot_started_at).to be_nil
+      end
     end
 
     it 'resets the human journey and starts a new bot time when the conversation goes back to the bot' do

@@ -59,7 +59,7 @@ class V2::Reports::JourneyMetricsBuilder
 
   def day_metrics(group_rows)
     {
-      resolved: group_rows.count { |row| in_period?(row[:journey_closed_at]) },
+      resolved: group_rows.count { |row| row[:journey_started_at].present? && in_period?(row[:journey_closed_at]) },
       average_wait: average_duration(group_rows) { |row| [row[:journey_started_at], service_started_at(row)] },
       average_first_reply: average_duration(group_rows) { |row| [row[:journey_started_at], row[:journey_first_human_reply_at]] },
       average_handling: average_duration(group_rows) { |row| [service_started_at(row), row[:journey_closed_at]] },

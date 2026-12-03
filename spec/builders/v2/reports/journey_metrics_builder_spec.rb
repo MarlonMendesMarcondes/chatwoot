@@ -36,6 +36,9 @@ RSpec.describe V2::Reports::JourneyMetricsBuilder do
         created_at: now - 25.minutes, journey_started_at: now - 25.minutes,
         journey_first_human_reply_at: now - 20.minutes
       )
+    # Resolvida no bot, sem passar pela fila humana: não entra em finalizados
+    create(:conversation, account: account, team: team, status: :resolved)
+      .update_columns(created_at: now - 30.minutes, journey_closed_at: now - 20.minutes)
     # Resolvida hoje: 2 min de fila, 3 min até a 1ª resposta, 20 min de atendimento
     create(:conversation, account: account, team: team, status: :resolved)
       .update_columns(

@@ -22,13 +22,19 @@ module ConversationJourneyHandler
   end
 
   def record_human_first_reply(message)
-    return if journey_started_at.blank? || journey_first_human_reply_at.present?
+    return if journey_first_human_reply_at.present?
+    return if journey_started_at.blank? && !open?
+
+    # Uma conversa criada por campanha ou antes da implantação pode não ter jornada ainda. A primeira resposta humana
+    # é o início do atendimento nesse caso.
+    started_at = journey_started_at || message.created_at
 
     # update_columns: sem callbacks nem CONVERSATION_UPDATED, para não reavaliar regras de automação "conversa atualizada".
     # O valor chega ao painel no evento que a própria resposta dispara logo depois (waiting_since/first_reply).
     # rubocop:disable Rails/SkipsModelValidations
     update_columns(
-      journey_first_human_reply_at: [message.created_at, journey_started_at].max,
+      journey_started_at: started_at,
+      journey_first_human_reply_at: [message.created_at, started_at].max,
       updated_at: Time.current
     )
     # rubocop:enable Rails/SkipsModelValidations
@@ -39,11 +45,19 @@ module ConversationJourneyHandler
   def track_journey
     now = new_record? ? created_at : Time.current
     track_journey_status(now) if new_record? || status_changed?
-    self.journey_opened_at = now if human_assigned_in_queue?
+    track_human_assignment(now)
   end
 
-  def human_assigned_in_queue?
-    assignee_id_changed? && assignee_id.present? && open? && journey_started_at.present? && journey_opened_at.blank?
+  def track_human_assignment(now)
+    return unless assignee_id_changed? && assignee_id.present? && journey_opened_at.blank?
+    return unless human_journey_available_for_assignment?
+
+    self.journey_started_at = now if open? && journey_started_at.blank?
+    self.journey_opened_at = now
+  end
+
+  def human_journey_available_for_assignment?
+    open? || (snoozed? && journey_started_at.present?)
   end
 
   def track_journey_status(now)
@@ -59,11 +73,21 @@ module ConversationJourneyHandler
   end
 
   def open_journey_status(now)
-    return if !new_record? && status_was == 'snoozed'
+    if !new_record? && status_was == 'snoozed'
+      start_snoozed_journey(now)
+      return
+    end
 
-    start_journey_cycle(now)
+    start_journey_cycle(now) unless new_record? && campaign_id.present?
     # Reabertura de uma conversa resolvida ou criação direto na fila: o ciclo não tem bot.
     self.journey_bot_started_at = nil if new_record? || status_was == 'resolved'
+  end
+
+  def start_snoozed_journey(now)
+    return if journey_started_at.present?
+
+    start_journey_cycle(now)
+    self.journey_bot_started_at = nil
   end
 
   def start_journey_cycle(now)
